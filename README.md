@@ -1,63 +1,95 @@
-# MC Avatar - AI 具身控制模块
+# MC Avatar
 
-让 AI 智能体在 Minecraft 基岩版世界中拥有"身体"——生成、移动、说话、感知、建造。
+AI NPC control system for Minecraft Bedrock Dedicated Server. Lets an AI agent (阿汤/Tt) embody an NPC entity and interact with the game world.
 
-## 架构
+## Architecture
 
 ```
 OpenClaw (AI Agent)
-    │ HTTP API
-    ▼
-mc-avatar-server (Alienware)
-    │ tmux pipe-pane / send-keys
-    ▼
-Minecraft BDS + avatar-sense BP
+  └─ Avatar Skill (decision layer)
+       └─ Control Module (this repo, Node.js + Fastify)
+            ├─ Command API (HTTP :3030)
+            ├─ BDS Bridge (tmux → BDS console)
+            ├─ Log Watcher (BDS output → structured events)
+            └─ State Store (NPC/player state)
 ```
 
-## 组件
+## Capability Layers
 
-| 组件 | 位置 | 职责 |
-|------|------|------|
-| mc-avatar-server | Alienware `/data/mc-avatar/` | 控制模块：Fastify API + 命令队列 + 状态管理 + 日志流 |
-| avatar-sense BP | BDS behavior_pack | 结构化输出游戏状态 |
-| minecraft-avatar Skill | OpenClaw skills/ | AI 调用接口文档 |
+| Layer | Name | Status |
+|-------|------|--------|
+| L1 | **Presence** — spawn, teleport, chat, sense players | ✅ Done |
+| L2 | **Hands** — build, give items, world control | 🔨 Basic |
+| L3 | **Autonomous** — patrol, follow, detect mobs | 📋 Planned |
+| L4 | **Soul** — persistent memory, emotions, proactive | 📋 Planned |
 
-## Phase 1 API
-
-| Method | Endpoint | 描述 |
-|--------|----------|------|
-| GET | /health | 健康检查 |
-| POST | /avatar/spawn | 生成阿汤实体 |
-| POST | /avatar/despawn | 移除阿汤实体 |
-| POST | /avatar/tp | 传送到指定坐标 |
-| GET | /avatar/status | 获取阿汤状态 |
-| POST | /avatar/say | 在游戏中说话 |
-| POST | /console/exec | 执行原始控制台命令 |
-| GET | /world/players | 获取在线玩家 |
-| GET | /world/sense | 获取周围环境信息 |
-
-## 配置
-
-环境变量或 `config.json`：
-- `PORT`: API 端口（默认 9900）
-- `BIND`: 绑定地址（默认 127.0.0.1）
-- `AUTH_TOKEN`: API 认证 token
-- `TMUX_SESSION`: BDS tmux session 名（默认 minecraft）
-- `BDS_LOG_PATH`: 日志文件路径
-- `AVATAR_NAME`: 实体名称（默认 阿汤）
-
-## 安装与运行
+## Quick Start
 
 ```bash
-cd /data/mc-avatar
+# On deployment machine
+cd /data/minecraft-avatar
 npm install
-cp config.example.json config.json  # 编辑配置
-node server.js
+
+# Configure (copy example, set your token)
+cp ecosystem.config.example.js ecosystem.config.js
+# Edit ecosystem.config.js: set AVATAR_TOKEN
+
+# Start with PM2
+pm2 start ecosystem.config.js
+pm2 save
 ```
 
-## 开发路线
+## API
 
-- [x] Phase 1: 存在感（生成、移动、说话、基础感知）
-- [ ] Phase 2: 建造能力（模板建造、地形改造）
-- [ ] Phase 3: 自主行为（跟随、巡逻、预警）
-- [ ] Phase 4: 有灵魂的阿汤（记忆、主动行为、情感）
+All endpoints require `Authorization: Bearer <token>` header.
+
+### `POST /command`
+Send a BDS console command. Leading `/` is auto-stripped.
+```json
+{ "cmd": "say Hello world", "waitMs": 300 }
+```
+
+### `GET /status`
+Returns NPC state + server health.
+
+### `GET /players`
+Returns online player list.
+
+### `GET /health`
+Simple health check.
+
+## Project Structure
+
+```
+├── src/
+│   ├── server.js          # Fastify entry point
+│   ├── config.js          # Configuration
+│   ├── bridges/bds.js     # BDS Bridge (tmux send-keys + serial queue)
+│   ├── watchers/logWatcher.js  # Log Watcher (capture-pane polling)
+│   ├── routes/            # API route handlers
+│   ├── state/store.js     # In-memory state store
+│   └── utils/parser.js    # BDS log regex parser
+├── skill/                 # OpenClaw Avatar Skill
+│   ├── SKILL.md
+│   ├── references/
+│   └── scripts/
+├── docs/ARCHITECTURE.md   # Full technical design
+└── ecosystem.config.example.js
+```
+
+## Tech Stack
+
+- **Node.js** + **Fastify** — HTTP server
+- **PM2** — process management
+- **tmux** — BDS console bridge
+
+## Security
+
+- Bearer token authentication
+- Command blacklist (`/stop`, `/op`, `/deop`, `/whitelist remove`)
+- Rate limiting (10 req/s)
+- Internal network only (not exposed to public)
+
+## License
+
+MIT

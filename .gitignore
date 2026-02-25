@@ -1,4 +1,6 @@
 node_modules/
-config.json
-state.json
-bds.log
+logs/
+*.log
+.env
+ecosystem.config.js
+package-lock.json
