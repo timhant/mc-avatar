@@ -16,7 +16,7 @@ const config = {
     captureDelay: 200,       // ms: wait after send-keys before capture-pane
     maxCommandLength: 512,   // chars
     maxRetries: 2,           // number of retry attempts on failure
-    blacklist: ['/stop', '/whitelist remove', '/op', '/deop']
+    blacklist: ['stop', 'whitelist remove', 'op', 'deop']
   },
 
   // Log Watcher settings
