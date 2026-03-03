@@ -50,48 +50,60 @@ class BDSBridge {
    * Internal execution: send command, wait, capture output
    * @param {string} cmd - Raw BDS command
    * @param {number} waitMs - Wait time after sending (default: config.bridge.captureDelay)
-   * @returns {Promise<{ok: boolean, output: string[], error?: string}>}
+   * @param {number} retries - Number of retry attempts (default: 0)
+   * @returns {Promise<{ok: boolean, output: string[], error?: string, attempts?: number}>}
    */
-  _exec(cmd, waitMs) {
+  async _exec(cmd, waitMs, retries = 0) {
     const delay = waitMs !== undefined ? waitMs : config.bridge.captureDelay;
     const timeout = config.bridge.commandTimeout;
     const session = this.session;
+    const maxRetries = retries || config.bridge.maxRetries || 0;
 
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        resolve({ ok: false, error: 'timeout', output: [] });
-      }, timeout);
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const result = await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          resolve({ ok: false, error: 'timeout', output: [] });
+        }, timeout);
 
-      try {
-        const escaped = this._escapeCmd(cmd);
-        // Send the command to tmux
-        execSync(`tmux send-keys -t ${session} "${escaped}" Enter`, {
-          timeout: 3000,
-          stdio: 'pipe'
-        });
+        try {
+          const escaped = this._escapeCmd(cmd);
+          // Send the command to tmux
+          execSync(`tmux send-keys -t ${session} "${escaped}" Enter`, {
+            timeout: 3000,
+            stdio: 'pipe'
+          });
 
-        // Wait then capture output
-        setTimeout(() => {
+          // Wait then capture output
+          setTimeout(() => {
+            clearTimeout(timer);
+            try {
+              const raw = execSync(`tmux capture-pane -t ${session} -p`, {
+                timeout: 3000,
+                stdio: 'pipe'
+              }).toString();
+
+              const lines = raw.split('\n').filter(l => l.trim());
+              const output = lines.slice(-10); // last 10 non-empty lines
+
+              resolve({ ok: true, output });
+            } catch (captureErr) {
+              resolve({ ok: false, error: captureErr.message, output: [] });
+            }
+          }, delay);
+        } catch (sendErr) {
           clearTimeout(timer);
-          try {
-            const raw = execSync(`tmux capture-pane -t ${session} -p`, {
-              timeout: 3000,
-              stdio: 'pipe'
-            }).toString();
+          resolve({ ok: false, error: sendErr.message, output: [] });
+        }
+      });
 
-            const lines = raw.split('\n').filter(l => l.trim());
-            const output = lines.slice(-10); // last 10 non-empty lines
-
-            resolve({ ok: true, output });
-          } catch (captureErr) {
-            resolve({ ok: false, error: captureErr.message, output: [] });
-          }
-        }, delay);
-      } catch (sendErr) {
-        clearTimeout(timer);
-        resolve({ ok: false, error: sendErr.message, output: [] });
+      // If successful or no more retries, return
+      if (result.ok || attempt === maxRetries) {
+        return { ...result, attempts: attempt + 1 };
       }
-    });
+
+      // Wait before retry (exponential backoff)
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+    }
   }
 
   /**

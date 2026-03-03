@@ -51,6 +51,7 @@ fastify.get('/health', async () => ({ ok: true, service: 'minecraft-avatar' }));
 
 // --- Register routes ---
 fastify.register(require('./routes/command'));
+fastify.register(require('./routes/batch'));
 fastify.register(require('./routes/status'));
 fastify.register(require('./routes/players'));
 

@@ -15,6 +15,7 @@ const config = {
     commandTimeout: 5000,    // ms: max time to wait for command result
     captureDelay: 200,       // ms: wait after send-keys before capture-pane
     maxCommandLength: 512,   // chars
+    maxRetries: 2,           // number of retry attempts on failure
     blacklist: ['/stop', '/whitelist remove', '/op', '/deop']
   },
 
